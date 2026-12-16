@@ -1,0 +1,24 @@
+{
+  "profiles": {
+    "fast": {
+      "base_url_env": "DEEPSEEK_BASE_URL",
+      "api_key_env": "DEEPSEEK_API_KEY",
+      "model": "deepseek-flash"
+    },
+    "strong": {
+      "base_url_env": "DEEPSEEK_BASE_URL",
+      "api_key_env": "DEEPSEEK_API_KEY",
+      "model": "deepseek-chat"
+    },
+    "local": {
+      "base_url_env": "OLLAMA_BASE_URL",
+      "api_key_env": "",
+      "model": "qwen2.5:7b"
+    }
+  },
+  "defaults": {
+    "customer": "fast",
+    "admin": "strong",
+    "fallback": "local"
+  }
+}
