@@ -41,8 +41,10 @@ def call_mcp_tool(
     return anyio.run(_call_tool, name, arguments, db_path)
 
 
-def mcp_query_schema(table: str = "", *, db_path: Path | None = None) -> dict[str, Any]:
-    return call_mcp_tool("schema", {"table": table}, db_path=db_path)
+def mcp_query_schema(
+    table: str = "", *, query: str = "", db_path: Path | None = None
+) -> dict[str, Any]:
+    return call_mcp_tool("schema", {"table": table, "query": query}, db_path=db_path)
 
 
 def mcp_run_sql(sql: str, *, db_path: Path | None = None) -> dict[str, Any]:

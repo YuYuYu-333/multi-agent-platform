@@ -1,10 +1,6 @@
 """
-MCP 数据库服务：暴露
-schema（白名单表结构）与 database（只读
-SQL）两个工具。
-既可作为 stdio MCP server 启动，也可被
-sql_tool.py
-用内存会话直连（测试/进程内调用）。
+MCP 数据库服务：暴露 schema（表结构 / 混合检索）与 database（只读 SQL）两个工具。
+既可作为 stdio MCP server 启动，也可被 sql_tool.py 用内存会话直连（测试/进程内调用）。
 """
 
 from __future__ import annotations
@@ -15,24 +11,66 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from app.agents.data_ops.schema_search import enrich_columns, search_schema
+from app.rag.embeddings import Embedder
 from app.services.sql_guard import SQLGuardError, describe_schema, run_readonly_sql
 
 
-def build_db_server(db_path: Path | None = None) -> FastMCP:
-    """工厂：db_path 为空时用 settings.db_path；测试传入临时库路径。"""
+def build_db_server(
+    db_path: Path | None = None, embedder: Embedder | None = None
+) -> FastMCP:
+    """工厂：db_path 为空时用 settings.db_path；embedder 为空时用默认向量化配置。"""
     mcp = FastMCP("multi-agent-platform-db")
 
     @mcp.tool()
-    def schema(table: str = "") -> str:
-        """查看业务数据表结构；table 为空返回全部白名单表，指定表名只返回该表字段。"""
-        try:
-            data = describe_schema(db_path=db_path, only_table=table or None)
-        except SQLGuardError as exc:
+    def schema(query: str = "", table: str = "") -> str:
+        """查看业务表结构：指定 table 返回该表；指定 query 按问题检索最相关的表；都为空返回全部表。"""
+        if table:
+            try:
+                data = describe_schema(db_path=db_path, only_table=table)
+            except SQLGuardError as exc:
+                return json.dumps(
+                    {"ok": False, "code": exc.code, "error": exc.message},
+                    ensure_ascii=False,
+                )
+            name = next(iter(data))
             return json.dumps(
-                {"ok": False, "code": exc.code, "error": exc.message},
+                {"ok": True, "tables": {name: enrich_columns(name, data[name])}},
                 ensure_ascii=False,
             )
-        return json.dumps({"ok": True, "tables": data}, ensure_ascii=False)
+
+        if query:
+            result = search_schema(query, top_k=3, db_path=db_path, embedder=embedder)
+            tables: dict[str, Any] = {
+                hit["table"]: {
+                    "description": hit["description"],
+                    "score": hit["score"],
+                    "columns": hit["columns"],
+                }
+                for hit in result.hits
+            }
+            return json.dumps(
+                {
+                    "ok": True,
+                    "query": result.query,
+                    "route": result.route,
+                    "degraded": result.degraded,
+                    "degraded_reason": result.degraded_reason,
+                    "tables": tables,
+                },
+                ensure_ascii=False,
+            )
+
+        data = describe_schema(db_path=db_path)
+        return json.dumps(
+            {
+                "ok": True,
+                "tables": {
+                    name: enrich_columns(name, cols) for name, cols in data.items()
+                },
+            },
+            ensure_ascii=False,
+        )
 
     @mcp.tool()
     def database(sql: str) -> str:

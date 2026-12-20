@@ -1,0 +1,148 @@
+"""
+业务表/字段的中文说明（供 schema 检索与管理端提示词使用；与 docs/数据模型.md 保持一致）。
+"""
+
+from __future__ import annotations
+
+TABLE_DESCRIPTIONS: dict[str, str] = {
+    "stores": "门店：30 家门店，记录大区、城市与开业日期",
+    "products": "商品：200 个商品，品类、标价（分）、规格、上下架状态",
+    "customers": "客户：5000 位会员，姓名、手机号、注册时间、会员等级（普通/银卡/金卡/黑金）",
+    "orders": "订单：30000 笔订单，下单/支付/完成时间、门店、渠道、状态、总金额与优惠",
+    "order_items": "订单明细：每单商品行，数量、成交单价、金额、是否退款与退款金额",
+    "shipments": "物流单：订单发货信息，承运商、运单号、物流状态、发货/签收时间",
+    "shipment_events": "物流轨迹：物流单的节点事件，时间、地点、描述（揽收/运输/派送/签收）",
+    "after_sales_tickets": "售后工单：退款/退货/换货/差价工单，原因、状态、创建与解决时间",
+    "employees": "员工：120 名门店员工，岗位（店长/店员/理货/兼职）、入职时间、在职状态",
+    "shifts": "排班：近 30 天每店每天早/中/晚三班，员工、班次起止时间与版本号（乐观锁）",
+    "inventory": "门店库存：30 店 × 200 商品的数量、安全库存（低于即缺货预警）、更新时间",
+    "materials": "门店物料：包装/清洁/耗材类物料的数量、安全库存、单位与更新时间",
+}
+
+COLUMN_DESCRIPTIONS: dict[str, dict[str, str]] = {
+    "stores": {
+        "store_id": "门店编号 S01~S30",
+        "store_name": "门店名称",
+        "region": "大区",
+        "city": "城市",
+        "opened_at": "开业日期",
+    },
+    "products": {
+        "product_id": "商品编号 P001~P200",
+        "product_name": "商品名称",
+        "category": "品类",
+        "list_price_cents": "当前标价（分）",
+        "spec": "规格",
+        "status": "状态 on_sale/off_sale",
+    },
+    "customers": {
+        "customer_id": "客户编号 C00001~C05000",
+        "name": "姓名",
+        "phone": "手机号",
+        "registered_at": "注册时间",
+        "member_level": "会员等级普通/银卡/金卡/黑金",
+    },
+    "orders": {
+        "order_id": "订单编号主键",
+        "order_no": "订单号（用户可见）",
+        "customer_id": "客户编号",
+        "store_id": "门店编号",
+        "channel": "渠道 mini_program/app/store/meituan/jd",
+        "status": "状态 pending_payment/paid/shipped/delivered/completed/cancelled/refund_pending/refunded",
+        "created_at": "下单时间（统计时间段默认按此日期）",
+        "paid_at": "支付时间",
+        "completed_at": "完成时间",
+        "total_amount_cents": "订单总金额（分）",
+        "discount_cents": "优惠金额（分）",
+        "recipient_phone": "收件手机号",
+    },
+    "order_items": {
+        "item_id": "明细编号",
+        "order_id": "订单编号",
+        "product_id": "商品编号",
+        "quantity": "数量",
+        "unit_price_cents": "成交单价（分，已含优惠）",
+        "amount_cents": "明细金额（分）= 数量 × 成交单价",
+        "refunded": "是否已退款 0/1",
+        "refund_amount_cents": "已退款金额（分）",
+    },
+    "shipments": {
+        "shipment_id": "物流单编号",
+        "order_id": "订单编号",
+        "carrier": "承运商",
+        "tracking_no": "运单号",
+        "status": "物流状态 pending/picked_up/in_transit/out_for_delivery/delivered/exception",
+        "shipped_at": "发货时间",
+        "delivered_at": "签收时间",
+    },
+    "shipment_events": {
+        "event_id": "事件编号",
+        "shipment_id": "物流单编号",
+        "event_time": "事件时间",
+        "location": "地点",
+        "description": "事件描述",
+    },
+    "after_sales_tickets": {
+        "ticket_id": "售后工单编号",
+        "order_id": "订单编号",
+        "customer_id": "客户编号",
+        "type": "类型 refund/return/exchange/price_diff",
+        "reason": "原因",
+        "status": "状态 open/processing/resolved/rejected",
+        "created_at": "创建时间",
+        "resolved_at": "解决时间",
+    },
+    "employees": {
+        "employee_id": "员工编号",
+        "name": "姓名",
+        "store_id": "所属门店",
+        "position": "岗位店长/店员/理货/兼职",
+        "phone": "手机号",
+        "hired_at": "入职时间",
+        "status": "状态 active/resigned",
+    },
+    "shifts": {
+        "shift_id": "排班编号",
+        "store_id": "门店编号",
+        "employee_id": "员工编号",
+        "work_date": "排班日期",
+        "shift_type": "班次早班/中班/晚班",
+        "start_time": "开始时间",
+        "end_time": "结束时间",
+        "version": "版本号（乐观锁，审批修改时 +1）",
+    },
+    "inventory": {
+        "inventory_id": "库存记录编号",
+        "store_id": "门店编号",
+        "product_id": "商品编号",
+        "quantity": "当前库存数量",
+        "safety_stock": "安全库存（低于此值视为缺货预警）",
+        "updated_at": "更新时间",
+    },
+    "materials": {
+        "material_id": "物料编号",
+        "store_id": "门店编号",
+        "name": "物料名称（购物袋/包装盒/清洁剂等）",
+        "category": "分类 包装/清洁/耗材",
+        "unit": "单位",
+        "quantity": "当前数量",
+        "safety_stock": "安全库存",
+        "updated_at": "更新时间",
+    },
+}
+
+# 表间关联提示（拼进表卡，帮助模型写 JOIN）
+RELATIONS: dict[str, tuple[str, ...]] = {
+    "orders": ("customer_id → customers.customer_id", "store_id → stores.store_id"),
+    "order_items": ("order_id → orders.order_id", "product_id → products.product_id"),
+    "shipments": ("order_id → orders.order_id",),
+    "shipment_events": ("shipment_id → shipments.shipment_id",),
+    "after_sales_tickets": (
+        "order_id → orders.order_id",
+        "customer_id → customers.customer_id",
+    ),
+    "employees": ("store_id → stores.store_id",),
+    "shifts": ("store_id → stores.store_id", "employee_id → employees.employee_id"),
+    "inventory": ("store_id → stores.store_id", "product_id → products.product_id"),
+    "materials": ("store_id → stores.store_id",),
+}
