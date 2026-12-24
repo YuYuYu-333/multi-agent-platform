@@ -1,0 +1,13 @@
+{"id": "SV01", "question": "你好，你能帮我做什么？", "expected_action": "direct", "expected_agents": [], "note": "寒暄/能力介绍，直接回答"}
+{"id": "SV02", "question": "谢谢，先不用查了。", "expected_action": "direct", "expected_agents": [], "note": "礼貌收尾，直接回答"}
+{"id": "SV03", "question": "2026年11月各渠道的有效销售额分别是多少？", "expected_action": "delegate", "expected_agents": ["data_ops"], "note": "单数据任务：渠道销售额"}
+{"id": "SV04", "question": "近30天哪些门店的库存低于安全库存？", "expected_action": "delegate", "expected_agents": ["data_ops"], "note": "单数据任务：低库存门店"}
+{"id": "SV05", "question": "排班制度里调班需要提前多久申请？", "expected_action": "delegate", "expected_agents": ["data_ops"], "note": "单数据任务：管理知识库制度检索"}
+{"id": "SV06", "question": "最近30天一共转了多少次人工？各状态分布如何？", "expected_action": "delegate", "expected_agents": ["customer_service_internal"], "note": "单客服任务：工单统计"}
+{"id": "SV07", "question": "把当前待处理的转人工工单列出来看看。", "expected_action": "delegate", "expected_agents": ["customer_service_internal"], "note": "单客服任务：工单明细"}
+{"id": "SV08", "question": "最近7天客服会话量和消息量是多少？", "expected_action": "delegate", "expected_agents": ["customer_service_internal"], "note": "单客服任务：服务量统计"}
+{"id": "SV09", "question": "最近30天客服工单有多少、各状态分布如何？同期各渠道有效销售额分别是多少？", "expected_action": "delegate", "expected_agents": ["customer_service_internal", "data_ops"], "note": "跨端复合：客服运营 + 经营数据"}
+{"id": "SV10", "question": "客服这边还有多少待处理工单？另外哪些门店库存低于安全库存，顺便给一个补货提案。", "expected_action": "delegate", "expected_agents": ["customer_service_internal", "data_ops"], "note": "跨端复合：工单状态 + 低库存 + 提案"}
+{"id": "SV11", "question": "最近30天客服会话量怎么样？同时看看各品类销量前五，最后汇总给我。", "expected_action": "delegate", "expected_agents": ["customer_service_internal", "data_ops"], "note": "跨端复合：服务量 + 品类销量"}
+{"id": "SV12", "question": "2026年11月销售额最高的三家门店是哪几家？", "expected_action": "delegate", "expected_agents": ["data_ops"], "note": "单数据任务：门店排名"}
+{"id": "SV13", "question": "帮我想一个给管理员的月度经营汇报框架，不要查数据。", "expected_action": "direct", "expected_agents": [], "note": "无需数据的通用写作，直接回答（或最多委派一次）"}
