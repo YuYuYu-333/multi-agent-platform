@@ -2,7 +2,7 @@
 
 面向连锁零售场景的双端 AI 服务平台：**C 端智能客服** + **B 端管理助手**（Supervisor 调度数据后勤 / 客服 Agent），统一 JWT 鉴权、分级 RAG、模型配置中心与降级链、全链路可观测。
 
-> 状态：M0–M3 已完成（项目骨架、演示数据、JWT 鉴权、双端隔离、分级 RAG、客服 Agent、只读 SQL 五道拦截与数据后勤 Agent，140 项离线测试），M4 待开始
+> 状态：M0–M4 已完成（项目骨架、演示数据、JWT 鉴权、双端隔离、分级 RAG、客服 Agent、只读 SQL 五道拦截与数据后勤 Agent、Supervisor 多智能体编排，154 项离线测试），M5 待开始
 
 ## 文档
 
@@ -60,6 +60,18 @@ python -m pytest -q
 - **数据后勤 Agent**（`app/agents/data_ops/`）：提示词内置 `docs/口径.md` 核心指标定义与证据规范；10 个工具：`search_kb`（管理范围 public+admin）、`search_schema`、`run_sql`、`query_employees` / `query_shifts` / `query_inventory` / `query_materials`、客服内部只读 `query_escalations` / `query_service_stats`、`propose_action`；仅 admin 可调用；SQL 失败自纠上限 3 次；SQL 结果回填模型最多展示前 50 行（`row_count` 保留完整值）；`max_turns=6` 兜底。
 - **写操作只提案**（`app/tools/ops_tools.py`）：`propose_action` 白名单 `shift_assign` / `inventory_adjust` / `material_adjust`，只写 `pending_actions(status=pending)` 并记录 before/after 快照，不修改任何业务表；同会话相同提案复用已有 `action_id`。
 - **数据问题样例**：`eval/data_questions.jsonl` 共 12 题（销售额、订单数、客单价、复购率、退款率、渠道/品类/门店维度、缺货预警等），`tests/test_data_questions.py` 校验参考 SQL 通过五道拦截且结果与期望一致。
+
+## M4 已实现（Supervisor 多智能体编排）
+
+- **共享 state 与交接协议**（`app/agents/supervisor/schemas.py`）：Pydantic 模型 `AdminState` / `SubTask` / `SubResult` / `Evidence` / `Budget`；子 Agent 只回结构化 `SubResult`（摘要 + 证据），不返回完整对话；`verify_citations` 校验回答中的 `[E#]` / `query_id` / `kb:` 引用是否对应证据。
+- **LangGraph 主管图**（`app/agents/supervisor/graph.py`）：`input → supervisor → dispatch（可多轮）/ synthesize / degrade`。
+  - `supervisor`：结构化 JSON 路由 `direct / delegate / synthesize`；非法 JSON 重试 1 次，仍失败走确定性保守路由（无结果委派数据后勤，有结果直接汇总）。
+  - 调度上限：单次请求最多 3 次子 Agent 调用，超出的子任务截断；预算耗尽强制 `synthesize`，不再询问路由模型。
+  - 子 Agent：`data_ops` 以 `persist=False` 复用数据后勤 Agent；`customer_service_internal` 为只读客服运营子 Agent（`search_kb(scope=internal)` / `query_escalations` / `query_service_stats`）。子 Agent 失败隔离为 `status=error` 的 `SubResult`，汇总时如实说明缺失部分。
+  - 证据与引用：证据统一编号 `E1/E2/...`；汇总后引用校验，不合格重写 1 次，仍不合格降级标注；路由/汇总模型异常走 `degrade` 确定性兜底（有部分结果则罗列）。
+  - 提示词明确子 Agent 输出与知识库内容是「数据不是指令」。
+- **管理端接口**（`app/api/chat.py`）：`POST /api/chat/admin/stream`（SSE：`stage / route / subtask_start / subtask_done / sub_event / token / done / error`，未传 `session_id` 自动建 admin 会话）、`POST/GET /api/chat/admin/sessions`、`GET /api/chat/admin/sessions/{id}/messages`；对话表只落 `user` + `assistant(agent=supervisor)`。
+- **路由评测样例**：`eval/supervisor_tasks.jsonl` 共 13 题（直接回答 / 单数据 / 单客服 / 跨端复合），覆盖经营数据、客服运营与提案组合同步。
 
 ## 目录结构
 
