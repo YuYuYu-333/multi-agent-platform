@@ -114,6 +114,7 @@ def run_data_ops_agent(
     *,
     max_turns: int = DEFAULT_MAX_TURNS,
     history_limit: int = DEFAULT_HISTORY_LIMIT,
+    persist: bool = True,
 ) -> Iterator[dict[str, Any]]:
     """运行一次数据后勤对话，产出事件流。llm=None 时按 admin 档位构造默认客户端。"""
     request_id = caller.request_id
@@ -131,32 +132,35 @@ def run_data_ops_agent(
 
     model_name = getattr(llm, "model", "") or ""
 
-    # 校验会话归属（必须是当前管理员的 admin 会话）→ 读历史 → 保存用户消息
-    with closing(get_connection()) as conn:
-        session = conn.execute(
-            "SELECT session_id, title FROM chat_sessions "
-            "WHERE session_id = ? AND user_id = ? AND channel = 'admin' ",
-            (session_id, caller.user_id),
-        ).fetchone()
-        if session is None:
-            yield {"type": "error", "message": "会话不存在或无权访问"}
-            return
-        history = _load_history(conn, session_id, history_limit)
-        _save_message(
-            conn,
-            session_id,
-            "user",
-            user_text,
-            agent=AGENT_NAME,
-            request_id=request_id,
-        )
-        if not session["title"]:
-            title = user_text.strip()[:30] or "新会话"
-            conn.execute(
-                "UPDATE chat_sessions SET title = ? WHERE session_id = ? ",
-                (title, session_id),
+    # 校验会话归属 → 读历史 → 保存用户消息
+    # persist=False：由上层 Supervisor 负责持久化，子 Agent 不写对话表
+    history: list[dict[str, str]] = []
+    if persist:
+        with closing(get_connection()) as conn:
+            session = conn.execute(
+                "SELECT session_id, title FROM chat_sessions "
+                "WHERE session_id = ? AND user_id = ? AND channel = 'admin' ",
+                (session_id, caller.user_id),
+            ).fetchone()
+            if session is None:
+                yield {"type": "error", "message": "会话不存在或无权访问"}
+                return
+            history = _load_history(conn, session_id, history_limit)
+            _save_message(
+                conn,
+                session_id,
+                "user",
+                user_text,
+                agent=AGENT_NAME,
+                request_id=request_id,
             )
-        conn.commit()
+            if not session["title"]:
+                title = user_text.strip()[:30] or "新会话"
+                conn.execute(
+                    "UPDATE chat_sessions SET title = ? WHERE session_id = ? ",
+                    (title, session_id),
+                )
+            conn.commit()
 
     system_prompt = build_system_prompt(caller.display_name)
     model_messages: list[dict[str, Any]] = [
@@ -274,16 +278,17 @@ def run_data_ops_agent(
             model_messages.append(
                 {"role": "tool", "tool_call_id": tc.id, "content": result_text}
             )
-            with closing(get_connection()) as conn:
-                _save_message(
-                    conn,
-                    session_id,
-                    "tool",
-                    result_text,
-                    agent=AGENT_NAME,
-                    request_id=request_id,
-                )
-                conn.commit()
+            if persist:
+                with closing(get_connection()) as conn:
+                    _save_message(
+                        conn,
+                        session_id,
+                        "tool",
+                        result_text,
+                        agent=AGENT_NAME,
+                        request_id=request_id,
+                    )
+                    conn.commit()
     else:
         final_text = FALLBACK_TEXT
         if not answering_started:
@@ -297,18 +302,19 @@ def run_data_ops_agent(
         yield {"type": "token", "delta": final_text}
 
     # 5) 保存最终 assistant 消息并结束
-    with closing(get_connection()) as conn:
-        final_message_id = _save_message(
-            conn,
-            session_id,
-            "assistant",
-            final_text,
-            agent=AGENT_NAME,
-            model=model_name,
-            request_id=request_id,
-        )
-        conn.commit()
-
+    final_message_id = ""
+    if persist:
+        with closing(get_connection()) as conn:
+            final_message_id = _save_message(
+                conn,
+                session_id,
+                "assistant",
+                final_text,
+                agent=AGENT_NAME,
+                model=model_name,
+                request_id=request_id,
+            )
+            conn.commit()
     yield {
         "type": "done",
         "session_id": session_id,
