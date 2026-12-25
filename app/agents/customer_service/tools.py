@@ -548,6 +548,16 @@ def _tool_calc_price_difference(caller: CallerContext, args: dict) -> dict:
     }
 
 
+def _deliver_new_escalation(escalation: dict, request_id: str) -> None:
+    """转人工建单成功后生成 ticket 交付记录；交付失败不影响建单。"""
+    try:
+        from app.integrations.delivery_service import deliver_escalation
+
+        deliver_escalation(escalation, request_id=request_id)
+    except Exception:  # noqa: BLE001 —— 交付失败只影响交付状态
+        return
+
+
 def _tool_create_escalation(
     caller: CallerContext, args: dict, session_id: str | None
 ) -> dict:
@@ -605,7 +615,18 @@ def _tool_create_escalation(
             ),
         )
         conn.commit()
-
+    _deliver_new_escalation(
+        {
+            "escalation_id": escalation_id,
+            "session_id": session_id,
+            "customer_id": customer_id,
+            "question_summary": summary,
+            "reason": reason,
+            "status": "pending",
+            "created_at": now,
+        },
+        caller.request_id,
+    )
     return {
         "ok": True,
         "created": True,

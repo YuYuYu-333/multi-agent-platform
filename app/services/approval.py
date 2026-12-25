@@ -179,6 +179,16 @@ def _apply_action(
     raise _ApplyError("invalid_params", f"不支持的 action_type: {action_type}")
 
 
+def _deliver_approved_action(action: dict[str, Any]) -> None:
+    """审批事务已提交后生成交付记录；交付失败不影响审批结果。"""
+    try:
+        from app.integrations.delivery_service import deliver_action
+
+        deliver_action(action, request_id=str(action.get("request_id") or ""))
+    except Exception:  # noqa: BLE001 —— 交付失败只影响交付状态
+        return
+
+
 def approve_action(action_id: str, caller: CallerContext) -> dict[str, Any]:
     """批准提案：复验 → 乐观锁写业务表 → 提案 applied → 审计。幂等。"""
     if caller.role != "admin":
@@ -286,6 +296,19 @@ def approve_action(action_id: str, caller: CallerContext) -> dict[str, Any]:
         )
         _audit(conn, caller.user_id, "action_approved", action_id, result, now)
         conn.commit()
+        _deliver_approved_action(
+            {
+                "action_id": action_id,
+                "action_type": row["action_type"],
+                "params": params,
+                "before": before,
+                "after": outcome["after"],
+                "summary": row["summary"],
+                "reason": row["reason"] or "",
+                "applied_at": now,
+                "request_id": caller.request_id,
+            }
+        )
         return {
             "ok": True,
             "already_decided": False,
