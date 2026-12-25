@@ -1,18 +1,15 @@
 """
 OpenAI 兼容 LLM 客户端（DeepSeek / Ollama 等），支持流式文本与流式工具调用聚合。
-M2 只做最小工厂 build_llm_for(role)；
-M5 升级为模型配置中心 + 降级路由， 本文件只负责"一次模型调用怎么发、流式怎么解析"。
+只负责"一次模型调用怎么发、流式怎么解析"；档位解析与降级重试在 app/llm/router.py。
 """
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator
 from typing import Any
 
 from openai import OpenAI, OpenAIError
 
-from app.config import settings
 from app.llm.base import LLMError, LLMTurn, ToolCall
 
 
@@ -110,34 +107,3 @@ class OpenAICompatLLM:
             completion_tokens=completion_tokens,
         )
         yield {"type": "turn_end", "turn": turn}
-
-
-def resolve_profile(profile_name: str) -> dict[str, str]:
-    """从 config/models.json 读档位定义，并从 settings 取 env 变量对应的值。"""
-    data = json.loads(settings.models_config_path.read_text(encoding="utf-8"))
-    profiles = data.get("profiles", {})
-    if profile_name not in profiles:
-        raise LLMError(f"未定义的模型档位: {profile_name}")
-    profile = profiles[profile_name]
-    base_url = getattr(settings, str(profile.get("base_url_env", "")).lower(), "")
-    key_env = str(profile.get("api_key_env") or "")
-    api_key = getattr(settings, key_env.lower(), "") if key_env else "local-no-key"
-    return {"model": profile["model"], "api_key": api_key, "base_url": base_url}
-
-
-def build_llm_for(role: str = "customer") -> OpenAICompatLLM:
-    """按角色取默认档位构造客户端（M2 临时实现，M5 升级为动态配置 + 降级）。"""
-    data = json.loads(settings.models_config_path.read_text(encoding="utf-8"))
-    profile_name = data.get("defaults", {}).get(role)
-    if not profile_name:
-        raise LLMError(f"角色 {role} 未配置默认档位")
-    resolved = resolve_profile(profile_name)
-    if not resolved["base_url"]:
-        raise LLMError(f"档位 {profile_name} 的 base_url 未配置")
-    if not resolved["api_key"]:
-        raise LLMError(f"档位 {profile_name} 的 api_key 未配置")
-    return OpenAICompatLLM(
-        model=resolved["model"],
-        api_key=resolved["api_key"],
-        base_url=resolved["base_url"],
-    )
