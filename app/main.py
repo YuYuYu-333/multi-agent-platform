@@ -1,13 +1,18 @@
-"""FastAPI
-  应用入口：中间件、健康检查与路由挂载。"""
+"""
+FastAPI 应用入口：中间件、健康检查与路由挂载。
+"""
+
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 
 from app.api.admin import router as admin_router
+from app.api.approval import router as approval_router
 from app.api.auth import router as auth_router
 from app.api.chat import admin_router as chat_admin_router
 from app.api.chat import customer_router as chat_customer_router
+from app.api.models import router as models_router
+from app.api.traces import router as traces_router
 from app.config import settings
 from app.db import check_db
 from app.observability import RequestIdMiddleware
@@ -27,7 +32,19 @@ def health() -> dict:
     }
 
 
+@app.get("/ready")
+def ready() -> dict:
+    """就绪检查：数据库可读才算 ready，否则 503。"""
+    db = check_db()
+    if not db["ok"]:
+        raise HTTPException(status_code=503, detail="数据库未就绪")
+    return {"status": "ready", "db": db}
+
+
 app.include_router(auth_router)
 app.include_router(chat_customer_router)
 app.include_router(chat_admin_router)
 app.include_router(admin_router)
+app.include_router(approval_router)
+app.include_router(models_router)
+app.include_router(traces_router)

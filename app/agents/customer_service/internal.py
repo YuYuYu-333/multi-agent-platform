@@ -14,7 +14,7 @@ from typing import Any
 
 from app.deps import CallerContext
 from app.llm.base import BaseLLM, LLMError
-from app.llm.openai_client import build_llm_for
+from app.llm.router import build_llm_for
 from app.rag.service import search_knowledge
 from app.tools.service_internal import query_escalations as internal_query_escalations
 from app.tools.service_internal import (

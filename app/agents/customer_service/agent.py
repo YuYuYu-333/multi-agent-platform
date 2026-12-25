@@ -19,7 +19,7 @@ from app.agents.customer_service.tools import TOOL_SCHEMAS, execute_tool
 from app.db import get_connection
 from app.deps import CallerContext
 from app.llm.base import BaseLLM, LLMError
-from app.llm.openai_client import build_llm_for
+from app.llm.router import build_llm_for
 
 AGENT_NAME = "customer_service"
 DEFAULT_MAX_TURNS = 5

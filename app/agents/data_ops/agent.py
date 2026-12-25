@@ -19,7 +19,7 @@ from app.agents.data_ops.tools import TOOL_SCHEMAS, execute_tool
 from app.db import get_connection
 from app.deps import CallerContext
 from app.llm.base import BaseLLM, LLMError
-from app.llm.openai_client import build_llm_for
+from app.llm.router import build_llm_for
 
 AGENT_NAME = "data_ops"
 DEFAULT_MAX_TURNS = 6
@@ -265,6 +265,15 @@ def run_data_ops_agent(
                 action_id = str(result["action_id"])
                 if action_id not in action_ids:
                     action_ids.append(action_id)
+                yield {
+                    "type": "approval_required",
+                    "action_id": action_id,
+                    "action_type": str(result.get("action_type") or ""),
+                    "summary": str(result.get("summary") or ""),
+                    "before": result.get("before") or {},
+                    "after": result.get("after") or {},
+                    "expires_at": str(result.get("expires_at") or ""),
+                }
 
             yield {
                 "type": "tool",

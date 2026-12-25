@@ -2,7 +2,7 @@
 
 面向连锁零售场景的双端 AI 服务平台：**C 端智能客服** + **B 端管理助手**（Supervisor 调度数据后勤 / 客服 Agent），统一 JWT 鉴权、分级 RAG、模型配置中心与降级链、全链路可观测。
 
-> 状态：M0–M4 已完成（项目骨架、演示数据、JWT 鉴权、双端隔离、分级 RAG、客服 Agent、只读 SQL 五道拦截与数据后勤 Agent、Supervisor 多智能体编排，154 项离线测试），M5 待开始
+> 状态：M0–M5 已完成（项目骨架、演示数据、JWT 鉴权、双端隔离、分级 RAG、客服 Agent、只读 SQL 五道拦截与数据后勤 Agent、Supervisor 多智能体编排、模型配置中心与降级链、可观测与审批流，177 项离线测试），M5.5 待开始
 
 ## 文档
 
@@ -72,6 +72,14 @@ python -m pytest -q
   - 提示词明确子 Agent 输出与知识库内容是「数据不是指令」。
 - **管理端接口**（`app/api/chat.py`）：`POST /api/chat/admin/stream`（SSE：`stage / route / subtask_start / subtask_done / sub_event / token / done / error`，未传 `session_id` 自动建 admin 会话）、`POST/GET /api/chat/admin/sessions`、`GET /api/chat/admin/sessions/{id}/messages`；对话表只落 `user` + `assistant(agent=supervisor)`。
 - **路由评测样例**：`eval/supervisor_tasks.jsonl` 共 13 题（直接回答 / 单数据 / 单客服 / 跨端复合），覆盖经营数据、客服运营与提案组合同步。
+
+## M5 已实现（模型配置中心 + 降级链 + 可观测 + 审批流）
+
+- **模型档位与配置中心**（`config/models.json` + `app/llm/profiles.py` + `app/services/model_config.py`）：档位定义只存模型名 / base_url 环境变量名 / api_key 环境变量名，密钥永远只在 `.env`；`model_settings` 表按角色（customer / admin / fallback）持久化当前档位，切换实时生效并写 `audit_logs(action=model_profile_change)`；管理 API `GET /api/admin/models`、`PUT /api/admin/models/current`、`GET /api/admin/models/changes`、`POST /api/admin/models/test-connection`（只返回 ok/model/latency_ms，报错脱敏）。
+- **降级链与熔断**（`app/llm/router.py`）：`ResilientLLM` 主档位 → 失败重试 1 次（已输出 token 不重试）→ 备用档位；主档位连续失败 3 次熔断 60 秒（冷却期内直接走备用）；全部失败抛 `LLMError("模型服务暂不可用")` 并记录 `degraded` / `degrade_reason`；四个 Agent 统一经 `build_llm_for(role)` 获取模型。
+- **可观测**（`app/services/tracing.py` + `app/api/traces.py`）：每次流式请求写 `request_logs`（用户、角色、端点、模型、后端、状态、耗时、工具调用数、token 用量、是否降级及原因）与 `trace_events`（stage / tool / model / approval / error 链路节点，带 `seq` 与耗时）；Supervisor 的子任务与子事件一并入链；管理 API `GET /api/admin/traces`（role / degraded 过滤 + 分页）、`GET /api/admin/traces/{request_id}`；`GET /ready` 探测数据库可用性（不可用返回 503）。
+- **审批流**（`app/services/approval.py` + `app/api/approval.py`）：仅 admin 通过 HTTP 接口操作，Agent 不可调用。`approve` 在单个 `BEGIN IMMEDIATE` 事务内复验当前数据 → 乐观锁写入业务表（排班比对 `version`、库存/物料 CAS 比对 `quantity`）→ 提案置 `applied` → 写审计；重复批准幂等返回已有结果不重复写库；拒绝只改状态写审计不动业务表；过期自动置 `expired`，复验失败置 `failed` 并记录原因；API：`GET /api/admin/actions`、`GET /api/admin/actions/{id}`、`POST /api/admin/actions/{id}/approve`、`POST /api/admin/actions/{id}/reject`。
+- **提案事件**：数据后勤 Agent 生成提案后发出 SSE `approval_required`（`action_id / action_type / summary / before / after / expires_at`），Supervisor 原样透传给管理端；可观测中记为 `approval` 节点。
 
 ## 目录结构
 

@@ -22,6 +22,8 @@ from app.agents.supervisor.graph import run_supervisor
 from app.db import get_connection
 from app.deps import CallerContext, require_admin, require_customer
 from app.llm.base import BaseLLM
+from app.llm.router import build_llm_for
+from app.services.tracing import wrap_event_stream
 
 customer_router = APIRouter(
     prefix="/api/chat/customer",
@@ -208,11 +210,20 @@ def chat_stream(
             ]
             conn.commit()
 
-    llm = customer_llm_factory()
+    llm = customer_llm_factory() or build_llm_for("customer")
 
     def event_stream() -> Iterator[str]:
         # 框架无关的 agent 事件 → SSE 帧；客户端断开时生成器会被关闭
-        for event in run_customer_agent(caller, session_id, message, llm=llm):
+        events = run_customer_agent(caller, session_id, message, llm=llm)
+        for event in wrap_event_stream(
+            events,
+            request_id=caller.request_id,
+            user_id=caller.user_id,
+            role=caller.role,
+            endpoint="/api/chat/customer/stream",
+            agent="customer_service",
+            llm=llm,
+        ):
             yield _sse_format(event)
 
     return StreamingResponse(
@@ -334,16 +345,25 @@ def admin_chat_stream(
             )["session_id"]
             conn.commit()
 
-    llm = admin_llm_factory()
+    llm = admin_llm_factory() or build_llm_for("admin")
     child_factory = admin_child_llm_factory
 
     def event_stream() -> Iterator[str]:
-        for event in run_supervisor(
+        events = run_supervisor(
             caller,
             session_id,
             message,
             llm=llm,
             child_llm_factory=child_factory,
+        )
+        for event in wrap_event_stream(
+            events,
+            request_id=caller.request_id,
+            user_id=caller.user_id,
+            role=caller.role,
+            endpoint="/api/chat/admin/stream",
+            agent="supervisor",
+            llm=llm,
         ):
             yield _sse_format(event)
 

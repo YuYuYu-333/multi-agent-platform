@@ -52,7 +52,7 @@ from app.agents.supervisor.schemas import (
 from app.db import get_connection
 from app.deps import CallerContext
 from app.llm.base import BaseLLM, LLMError
-from app.llm.openai_client import build_llm_for
+from app.llm.router import build_llm_for
 
 SUPERVISOR_AGENT_NAME = "supervisor"
 DEFAULT_HISTORY_LIMIT = 20
@@ -277,6 +277,8 @@ def _run_data_ops_child(
                 summary_parts.append(str(event.get("delta") or ""))
             elif etype == "evidence":
                 evidence.extend(_evidence_from_child_event(event))
+            elif etype == "approval_required":
+                emit(event)
             elif etype in {"stage", "tool"}:
                 emit(
                     {
