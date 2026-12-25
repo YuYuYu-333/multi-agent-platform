@@ -22,6 +22,8 @@ def test_db_path(tmp_path_factory):
         pytest.skip("data/app.db 不存在，请先运行 scripts / generate_data.py - -rebuild")
     path = tmp_path_factory.mktemp("db") / "app.db"
     shutil.copyfile(src, path)
+    from app.integrations.schema import ensure_integration_tables
+    ensure_integration_tables(path)
     return path
 
 

@@ -1,5 +1,5 @@
 -- 多智能体 AI 服务平台 · 统一数据库 schema（SQLite）
--- 业务数据 12 张表 + 平台数据 9 张表，字段说明见 docs/数据模型.md
+-- 业务数据 12 张表 + 平台数据 12 张表（含 M5.5 的 deliveries / webhook_events / api_keys），字段说明见 docs/数据模型.md
 
 PRAGMA foreign_keys = ON;
 
@@ -255,6 +255,47 @@ CREATE TABLE trace_events (
     created_at  TEXT NOT NULL
 );
 
+CREATE TABLE deliveries (
+    delivery_id      TEXT PRIMARY KEY,
+    artifact_type    TEXT NOT NULL CHECK (artifact_type IN ('ticket', 'todo', 'table_row')),
+    source_type      TEXT NOT NULL,
+    source_id        TEXT NOT NULL,
+    connector        TEXT NOT NULL,
+    payload_json     TEXT NOT NULL,
+    idempotency_key  TEXT NOT NULL UNIQUE,
+    status           TEXT NOT NULL CHECK (status IN ('queued', 'delivering', 'delivered', 'failed')),
+    attempts         INTEGER NOT NULL DEFAULT 0,
+    last_error       TEXT,
+    latency_ms       INTEGER,
+    request_id       TEXT,
+    created_at       TEXT NOT NULL,
+    delivered_at     TEXT
+);
+
+CREATE TABLE webhook_events (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id      TEXT NOT NULL,
+    source        TEXT NOT NULL,
+    event_type    TEXT NOT NULL,
+    signature_ok  INTEGER NOT NULL CHECK (signature_ok IN (0, 1)),
+    payload_json  TEXT,
+    request_id    TEXT,
+    received_at   TEXT NOT NULL
+);
+
+CREATE TABLE api_keys (
+    key_id          TEXT PRIMARY KEY,
+    name            TEXT NOT NULL,
+    key_hash        TEXT NOT NULL UNIQUE,
+    scopes          TEXT NOT NULL,
+    rate_limit_rpm  INTEGER NOT NULL DEFAULT 30,
+    is_active       INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_by      TEXT REFERENCES users(user_id),
+    created_at      TEXT NOT NULL,
+    last_used_at    TEXT,
+    revoked_at      TEXT
+);
+
 -- ===================== 索引 =====================
 
 CREATE INDEX idx_orders_customer        ON orders(customer_id);
@@ -272,3 +313,9 @@ CREATE INDEX idx_chat_messages_session  ON chat_messages(session_id, created_at)
 CREATE INDEX idx_escalations_status     ON escalations(status);
 CREATE INDEX idx_request_logs_created   ON request_logs(created_at);
 CREATE INDEX idx_trace_events_request   ON trace_events(request_id, seq);
+CREATE INDEX idx_deliveries_status      ON deliveries(status);
+CREATE INDEX idx_deliveries_source      ON deliveries(source_type, source_id);
+CREATE INDEX idx_webhook_events_time    ON webhook_events(received_at);
+CREATE UNIQUE INDEX idx_webhook_events_accepted
+    ON webhook_events(event_id) WHERE signature_ok = 1;
+CREATE INDEX idx_api_keys_hash          ON api_keys(key_hash);

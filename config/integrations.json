@@ -1,0 +1,28 @@
+{
+  "default_connector": "local_mock",
+  "connectors": {
+    "local_mock": {
+      "type": "local_mock",
+      "enabled": true,
+      "artifact_types": ["ticket", "todo", "table_row"],
+      "output_dir": "data/mock_downstream"
+    },
+    "generic_webhook": {
+      "type": "generic_webhook",
+      "enabled": false,
+      "artifact_types": ["ticket", "todo", "table_row"],
+      "url_env": "INTEGRATION_WEBHOOK_URL",
+      "secret_env": "INTEGRATION_WEBHOOK_SECRET"
+    }
+  },
+  "inbound_sources": {
+    "erp": {
+      "enabled": true,
+      "secret_env": "ERP_WEBHOOK_SECRET"
+    },
+    "crm": {
+      "enabled": false,
+      "secret_env": "CRM_WEBHOOK_SECRET"
+    }
+  }
+}

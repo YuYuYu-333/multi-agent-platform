@@ -18,6 +18,7 @@ data/*.npz
 data/checkpoints.db*
 data/reports/
 data/raw/
+data/mock_downstream/
 *.log
 
 # IDE / OS
