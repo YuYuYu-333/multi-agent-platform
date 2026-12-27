@@ -30,9 +30,9 @@ def traces_list(
 ) -> dict:
     """请求日志列表（按时间倒序）；role=cus
     tomer/admin，degraded=0/1。"""
-    if role and role not in ("customer", "admin"):
+    if role and role not in ("customer", "admin", "api_key", "api_key_unknown"):
         raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, detail="role 只能是 customer/admin"
+            status.HTTP_400_BAD_REQUEST, detail="role 只能是 customer/admin/api_key/api_key_unknown"
         )
     if degraded and degraded not in ("0", "1"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="degraded 只能是 0/1")

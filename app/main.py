@@ -7,11 +7,13 @@ from __future__ import annotations
 from fastapi import FastAPI, HTTPException
 
 from app.api.admin import router as admin_router
+from app.api.api_keys import router as api_keys_router
 from app.api.approval import router as approval_router
 from app.api.auth import router as auth_router
 from app.api.chat import admin_router as chat_admin_router
 from app.api.chat import customer_router as chat_customer_router
 from app.api.inbound_webhook import router as inbound_webhook_router
+from app.api.integration_v1 import router as integration_v1_router
 from app.api.models import router as models_router
 from app.api.traces import router as traces_router
 from app.config import settings
@@ -46,6 +48,8 @@ app.include_router(auth_router)
 app.include_router(chat_customer_router)
 app.include_router(chat_admin_router)
 app.include_router(admin_router)
+app.include_router(api_keys_router)
+app.include_router(integration_v1_router)
 app.include_router(inbound_webhook_router)
 app.include_router(approval_router)
 app.include_router(models_router)
