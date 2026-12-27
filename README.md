@@ -2,7 +2,7 @@
 
 面向连锁零售场景的双端 AI 服务平台：**C 端智能客服** + **B 端管理助手**（Supervisor 调度数据后勤 / 客服 Agent），统一 JWT 鉴权、分级 RAG、模型配置中心与降级链、全链路可观测。
 
-> 状态：M0–M5 已完成（项目骨架、演示数据、JWT 鉴权、双端隔离、分级 RAG、客服 Agent、只读 SQL 五道拦截与数据后勤 Agent、Supervisor 多智能体编排、模型配置中心与降级链、可观测与审批流，177 项离线测试），M5.5 待开始
+> 状态：M0–M5.5 已完成（项目骨架、演示数据、JWT 鉴权、双端隔离、分级 RAG、客服 Agent、只读 SQL 五道拦截与数据后勤 Agent、Supervisor 多智能体编排、模型配置中心与降级链、可观测与审批流、外部接入与交付层，212 项离线测试），M6 待开始
 
 ## 文档
 
@@ -12,6 +12,7 @@
 - [指标口径](docs/口径.md)
 - [复用与增量](docs/复用与增量.md)
 - [权限与安全](docs/权限与安全.md)
+- [外部接入协议](docs/外部接入协议.md)
 - [演示脚本](docs/演示脚本.md)
 - [已知问题](docs/已知问题.md)
 
@@ -80,6 +81,15 @@ python -m pytest -q
 - **可观测**（`app/services/tracing.py` + `app/api/traces.py`）：每次流式请求写 `request_logs`（用户、角色、端点、模型、后端、状态、耗时、工具调用数、token 用量、是否降级及原因）与 `trace_events`（stage / tool / model / approval / error 链路节点，带 `seq` 与耗时）；Supervisor 的子任务与子事件一并入链；管理 API `GET /api/admin/traces`（role / degraded 过滤 + 分页）、`GET /api/admin/traces/{request_id}`；`GET /ready` 探测数据库可用性（不可用返回 503）。
 - **审批流**（`app/services/approval.py` + `app/api/approval.py`）：仅 admin 通过 HTTP 接口操作，Agent 不可调用。`approve` 在单个 `BEGIN IMMEDIATE` 事务内复验当前数据 → 乐观锁写入业务表（排班比对 `version`、库存/物料 CAS 比对 `quantity`）→ 提案置 `applied` → 写审计；重复批准幂等返回已有结果不重复写库；拒绝只改状态写审计不动业务表；过期自动置 `expired`，复验失败置 `failed` 并记录原因；API：`GET /api/admin/actions`、`GET /api/admin/actions/{id}`、`POST /api/admin/actions/{id}/approve`、`POST /api/admin/actions/{id}/reject`。
 - **提案事件**：数据后勤 Agent 生成提案后发出 SSE `approval_required`（`action_id / action_type / summary / before / after / expires_at`），Supervisor 原样透传给管理端；可观测中记为 `approval` 节点。
+
+## M5.5 已实现（外部接入与交付层）
+
+- **外部交付 outbox**（`app/integrations/delivery_service.py` + `connectors.py`；表 `deliveries`）：转人工建单 → `ticket`；审批通过 `shift_assign` → `todo` + `table_row`，`inventory_adjust` / `material_adjust` → `table_row`；幂等键 `source_type:source_id:artifact_type:connector`；状态机 `queued → delivering → delivered / failed`，最多 3 次尝试退避重试，管理端可手动重试；载荷按白名单生成并递归脱敏；交付失败不回滚业务写库。连接器：`local_mock`（落 `data/mock_downstream/*.jsonl`）、`generic_webhook`（httpx POST + `X-Event-Id / X-Timestamp / X-Signature` HMAC-SHA256 签名头，默认禁用）；目标 URL 与密钥只来自 `config/integrations.json` + `.env`（`app/integrations/config.py`、`webhook_security.py`）。
+- **入站 webhook**（`POST /api/integrations/webhook/{source}`，`app/services/inbound_webhooks.py`；表 `webhook_events`）：source 白名单、原始体 HMAC-SHA256 验签、300 秒时间戳窗口、`X-Event-Id` 幂等、64KB 上限；验签失败/过期/超限/非法 JSON 等以 `signature_ok=0` 落库供审计；只收事件，不触发任何 Agent 或业务写入。
+- **只读 API Key**（`app/services/api_keys.py` + `app/integrations/api_key_auth.py` + `app/tools/registry.py`；表 `api_keys`）：`mak_<key_id>_<随机串>`，库里只存 SHA-256，明文仅创建时返回一次；scopes `kb:read` / `data:read` / `deliveries:read`；按 key 60 秒滑动窗口限流（默认 30 rpm，超限 429 + `Retry-After`）；每次调用（含 401/403/429）写 `request_logs(role=api_key/api_key_unknown)` 并更新 `last_used_at`；创建/吊销写审计。工具注册表 `app/tools/registry.py` 运行时断言 API Key 只能调用只读白名单（`search_kb / search_schema / run_sql / 4 个后勤只读查询`），禁止 `propose_action`、审批、写 SQL、客服内部能力与管理接口。
+- **外部只读端点**（`app/api/integration_v1.py`，仅 `X-API-Key`，不认 Cookie）：`POST /api/integration/v1/kb/search`（`kb:read`）、`POST /api/integration/v1/data/query`（`data:read`，只读工具子集）、`GET /api/integration/v1/deliveries/{id}`（`deliveries:read`）。API Key 访问任何 `/api/chat/**`、`/api/admin/**` 一律 401。
+- **管理端接入 API**（`app/api/integrations_admin.py`、`app/api/api_keys.py`，仅 admin）：`/api/admin/integrations/deliveries`（列表/详情/手动重试，关联 `request_logs` 模型与角色）、`/api/admin/integrations/webhook-events`、`/api/admin/integrations/connectors`（不含 URL/密钥）、`/api/admin/api-keys`（创建/列表/吊销）；追踪 API 支持 `role=api_key/api_key_unknown` 筛选。
+- **配置与迁移**：`config/integrations.json`（不含密钥，只写环境变量名）、`.env.example` 增加 `INTEGRATION_WEBHOOK_URL/SECRET`、`ERP_WEBHOOK_SECRET`、`CRM_WEBHOOK_SECRET` 空占位；已有旧库可运行 `python -c "from app.integrations.schema import ensure_integration_tables; ensure_integration_tables()"` 幂等建表（新库由 `scripts/schema.sql` 直接包含）。协议细节见 [docs/外部接入协议.md](docs/外部接入协议.md)。
 
 ## 目录结构
 
